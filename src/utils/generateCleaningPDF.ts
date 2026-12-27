@@ -36,7 +36,7 @@ export async function generateCleaningPDF(): Promise<Buffer> {
 <body>
 <div class="wrap">
   <h1>Flyttstädning – Vad som ingår</h1>
-  <p class="lead"><strong>Fullständig flyttstädning – vi tar hand om allt</strong></p>
+  <p class="lead"><strong>Fast pris för komplett flyttstädning enligt vår checklista. Fönsterputs och städmaterial ingår. Eventuella tillägg godkänns alltid av dig i förväg.</strong></p>
   <p>Vår professionella flyttstädning gör flytten enklare – vår checklista är anpassad efter hyresvärdarnas krav i alla städer vi jobbar i, för att säkerställa att din bostad blir godkänd av både hyresvärd och mäklare.</p>
 
   <h2>Ingår i Flyttstädning</h2>
@@ -85,13 +85,23 @@ export async function generateCleaningPDF(): Promise<Buffer> {
       <li><span class="tick">✅</span>Alla speglar putsas.</li>
       <li><span class="tick">✅</span>Toalettstol och lock rengörs på in- och utsida.</li>
       <li><span class="tick">✅</span>Handfat rengörs på in- och utsida.</li>
-      <li><span class="tick">✅</span>Badkar/duschväggar rengörs och avkalkas (ej glas duschhörna).</li>
+      <li><span class="tick">✅</span>Badkar/duschväggar rengörs och avkalkas. Inglasad duschhörna är ett tillval och ingår inte i grundpriset.</li>
       <li><span class="tick">✅</span>Golvet under badkar.</li>
       <li><span class="tick">✅</span>Kaklade ytor rengörs.</li>
       <li><span class="tick">✅</span>Målade väggar våttorkas eller dammtorkas.</li>
       <li><span class="tick">✅</span>Tvättmaskin, torktumlare och torkskåp rengörs (utvändigt).</li>
       <li><span class="tick">✅</span>Rensning av golvbrunn.</li>
       <li><span class="tick">✅</span>Luftventiler och galler rengörs.</li>
+    </ul>
+  </div>
+
+  <h2>Ingår inte i grundpriset</h2>
+  <div class="card">
+    <ul>
+      <li>Persienner, extra badrum, extra toalett och inglasad duschhörna är tillval.</li>
+      <li>Städning av balkong, förråd och garage utförs efter överenskommelse.</li>
+      <li>Städning bakom vitvaror utförs om de dragits fram av kund.</li>
+      <li>Vid kraftig nedsmutsning kan ett tillägg tillkomma – eventuella tillägg godkänns alltid av dig i förväg.</li>
     </ul>
   </div>
 
@@ -111,9 +121,7 @@ export async function generateCleaningPDF(): Promise<Buffer> {
   <div class="card">
     <p>Har du fått en ändring i ditt schema eller behöver justera städtiden? Inga problem – vi hjälper dig!</p>
     <ul>
-      <li><span class="tick">✅</span>Av- eller ombokning senast 3 dagar innan städningen sker utan kostnad.</li>
-      <li><span class="tick">✅</span>1–2 dagar innan städning debiteras 50 % av fakturan.</li>
-      <li><span class="tick">✅</span>Samma dag som städningen debiteras hela fakturabeloppet.</li>
+      <li><span class="tick">✅</span>Avbokning 24 timmar innan är inget problem.</li>
     </ul>
     <p class="note">Kontakta oss så snart som möjligt vid ändringar, så hittar vi en tid som passar dig bäst.</p>
   </div>
@@ -121,7 +129,6 @@ export async function generateCleaningPDF(): Promise<Buffer> {
   <h2>Nycklar</h2>
   <div class="card">
     <p>Om ni inte har möjlighet att vara hemma vid städningen, ring oss några dagar innan den bokade tiden så kommer vi förbi och hämtar en nyckel. Efter städning lämnar vi nycklarna i din brevlåda.</p>
-    <p>Önskar du att vi lämnar nycklarna till din hyresvärd, kan du kontakta oss så löser vi det mot en kostnad på 200 kr efter RUT-avdrag.</p>
   </div>
 
   <h2>Betalning</h2>
@@ -134,25 +141,24 @@ export async function generateCleaningPDF(): Promise<Buffer> {
     <p>När du bokar flyttstädning hos oss kan du känna dig helt trygg. Vi är stolta över vårt arbete och lämnar alltid en kvalitetsgaranti på städningen. Efter avslutat arbete lämnar vi en checklista på diskbänken tillsammans med information om garantin, så att både du och nästa hyresgäst kan känna er säkra på att allt är i toppskick.</p>
     <p><strong>Så fungerar vår garanti:</strong></p>
     <ul>
-      <li><span class="tick">✅</span>Garantin gäller i 30 dagar från städdagen.</li>
+      <li><span class="tick">✅</span>Garantin gäller i 14 dagar från städdagen.</li>
       <li><span class="tick">✅</span>Den nya hyresgästen har 3 dagar från inflyttning att inkomma med eventuella synpunkter.</li>
       <li><span class="tick">✅</span>Skulle något mot förmodan inte vara godkänt, åtgärdar vi det snabbt och kostnadsfritt.</li>
     </ul>
     <p><strong>Viktigt att tänka på:</strong></p>
     <ul>
       <li><span class="tick">✅</span>Bostaden ska inte användas efter städningen.</li>
-      <li><span class="tick">✅</span>Om du bor utanför Uppsala ber vi dig kontrollera städningen innan vi lämnar bostaden. Vid anmärkningar i efterhand tillkommer en körningsavgift på 500 kr för återstädning.</li>
       <li><span class="tick">✅</span>Det är ditt ansvar som kund att informera hyresvärden om vår garanti och att vi gärna återstädar vid behov.</li>
     </ul>
   </div>
 
   <h2>RUT-avdrag – halva priset på din flyttstädning</h2>
   <div class="card">
-    <p>När du bokar flyttstädning hos Swediana får du automatiskt ta del av RUT-avdraget.</p>
+    <p>Priserna för flyttstädning visas efter RUT-avdrag. Det förutsätter att du har RUT-utrymme kvar och uppfyller Skatteverkets villkor. Saknar du RUT-utrymme betalar du priset före RUT-avdrag.</p>
     <ul>
       <li><span class="tick">✅</span>Du betalar endast 50 % av arbetskostnaden</li>
       <li><span class="tick">✅</span>Vi söker RUT-avdraget åt dig – enkelt och smidigt</li>
-      <li><span class="tick">✅</span>Gäller alla privatpersoner som betalar skatt i Sverige</li>
+      <li><span class="tick">✅</span>Gäller privatpersoner med RUT-utrymme kvar enligt Skatteverkets villkor</li>
     </ul>
     <p class="note">Alla priser som visas på vår hemsida är redan beräknade med RUT-avdraget. Läs mer om villkor och regler på Skatteverkets hemsida.</p>
   </div>
