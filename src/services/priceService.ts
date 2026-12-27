@@ -57,12 +57,30 @@ export const seedInitialPrices = async () => {
   }
 };
 
+/**
+ * Flyttstädning: fast pris efter RUT, kumulativ trappa.
+ * Minimipris 1 750 kr; första 60 kvm 35 kr/kvm, 61–120 kvm 30 kr/kvm,
+ * däröver 28 kr/kvm. Exempel: 50=1 750, 51=1 785, 70=2 400, 80=2 700,
+ * 120=3 900, 150=4 740, 300=8 940. Exakt pris, ingen avrundning.
+ * Samma formel som frontendens PriceCalculator – ändra alltid båda.
+ * OBS: pricePerKvm/fixedPrice i databasen används inte längre för
+ * grundpriset (bara extraServices/tillval hämtas därifrån).
+ */
+export const calculateFlyttstadningPrice = (size: number): number => {
+  const kvm = Number(size) || 0;
+  const firstTier = Math.min(kvm, 60) * 35;
+  const secondTier = Math.min(Math.max(kvm - 60, 0), 60) * 30;
+  const thirdTier = Math.max(kvm - 120, 0) * 28;
+  return Math.max(1750, firstTier + secondTier + thirdTier);
+};
+
 export const seedInitialPricesCleaning = async () => {
   const prices = [
     {
-      pricePerKvm: 43,
+      // Legacy-fält, används ej för grundpriset (se ovan).
+      pricePerKvm: 35,
 
-      fixedPrice: 2150,
+      fixedPrice: 1750,
       extraServices: [
         {
           Persinner: 100,
@@ -158,13 +176,7 @@ export const calculatePrice = async ({
       return { data: "Prisdata saknas", statusCode: 500 };
     }
 
-    let cleaningPrice = 0;
-
-    if (size <= 50) {
-      cleaningPrice = cleaning.fixedPrice;
-    } else {
-      cleaningPrice = cleaning.pricePerKvm * size;
-    }
+    const cleaningPrice = calculateFlyttstadningPrice(size);
 
     console.log("Moving price calculated", movingPrice);
 
@@ -251,14 +263,9 @@ export const calculatePriceCleaning = async ({ size }: calculateCleaning) => {
     if (!prices) {
       return { data: "Prisdata saknas", statusCode: 500 };
     }
-    let cleaningPrice = 0;
     console.log(size);
 
-    if (size <= 50) {
-      cleaningPrice = prices.fixedPrice;
-    } else {
-      cleaningPrice = prices.pricePerKvm * size;
-    }
+    const cleaningPrice = calculateFlyttstadningPrice(size);
 
     return {
       data: { cleaningPrice, extraServices: prices.extraServices ?? [] },
