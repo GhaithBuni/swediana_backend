@@ -176,7 +176,7 @@ function buildEmailHtml(booking: any) {
                     )}</td>
                   </tr>
                   <tr>
-                    <td style="padding:2px 0; font-size:14px; opacity:0.9;">Tillval</td>
+                    <td style="padding:2px 0; font-size:14px; opacity:0.9;">Tillval (allt ingår)</td>
                     <td style="padding:2px 0; font-size:14px; text-align:right;">${SEK(
                       totals.extras || 0,
                     )}</td>
@@ -196,7 +196,7 @@ function buildEmailHtml(booking: any) {
                   Vi hör av oss om något behöver bekräftas ytterligare. Svara gärna på detta mejl vid frågor.
                 </p>
                 <p style="margin:8px 0 0 0; font-size:13px; color:#6b7280;">
-                  Fast pris för komplett flyttstädning enligt vår checklista. Fönsterputs och städmaterial ingår. Priset ovan visas efter RUT-avdrag och förutsätter att du har RUT-utrymme kvar och uppfyller Skatteverkets villkor. Eventuella tillägg godkänns alltid av dig i förväg.
+                  Fast pris för komplett flyttstädning enligt vår checklista. Allt ingår: fönsterputs, städmaterial, persienner, extra badrum/toalett, inglasad duschhörna samt balkong, förråd och garage – inga tillval. Priset ovan visas efter RUT-avdrag och förutsätter att du har RUT-utrymme kvar och uppfyller Skatteverkets villkor. Eventuella tillägg godkänns alltid av dig i förväg.
                 </p>
                 <p style="margin:0; font-size:12px; color:#9ca3af;">
                   Bokad: ${new Intl.DateTimeFormat("sv-SE", {

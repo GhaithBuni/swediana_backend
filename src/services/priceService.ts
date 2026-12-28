@@ -64,7 +64,7 @@ export const seedInitialPrices = async () => {
  * 120=3 900, 150=4 740, 300=8 940. Exakt pris, ingen avrundning.
  * Samma formel som frontendens PriceCalculator – ändra alltid båda.
  * OBS: pricePerKvm/fixedPrice i databasen används inte längre för
- * grundpriset (bara extraServices/tillval hämtas därifrån).
+ * grundpriset. Tillval är avskaffade – allt ingår (Ali 2026-12-28), extraServices returneras alltid som 0.
  */
 export const calculateFlyttstadningPrice = (size: number): number => {
   const kvm = Number(size) || 0;
@@ -83,10 +83,10 @@ export const seedInitialPricesCleaning = async () => {
       fixedPrice: 1750,
       extraServices: [
         {
-          Persinner: 100,
-          ExtraBadrum: 300,
-          ExtraToalett: 200,
-          inglassadDusch: 200,
+          Persinner: 0,
+          ExtraBadrum: 0,
+          ExtraToalett: 0,
+          inglassadDusch: 0,
         },
       ],
     },
@@ -185,7 +185,7 @@ export const calculatePrice = async ({
         movingPrice,
         extraServices: prices.extraServices ?? [],
         cleaningPrice,
-        extraServicesCleaning: cleaning.extraServices ?? [],
+        extraServicesCleaning: [{ Persinner: 0, ExtraBadrum: 0, ExtraToalett: 0, inglassadDusch: 0 }], // Allt ingår
         breakdown: {
           size,
           distanceOut: distance,
@@ -268,7 +268,7 @@ export const calculatePriceCleaning = async ({ size }: calculateCleaning) => {
     const cleaningPrice = calculateFlyttstadningPrice(size);
 
     return {
-      data: { cleaningPrice, extraServices: prices.extraServices ?? [] },
+      data: { cleaningPrice, extraServices: [{ Persinner: 0, ExtraBadrum: 0, ExtraToalett: 0, inglassadDusch: 0 }] }, // Allt ingår
       statusCode: 200,
     };
   } catch (err) {
@@ -344,15 +344,16 @@ export async function updateCleanPrice(payload: CleanPricePayload) {
     inglassadDusch: 0,
   };
 
+  void es; // tillval avskaffade
   const update = {
     pricePerKvm: Number(payload.pricePerKvm) || 0,
     fixedPrice: Number(payload.fixedPrice) || 0,
     extraServices: [
       {
-        Persinner: Number(es.Persinner) || 0,
-        ExtraBadrum: Number(es.ExtraBadrum) || 0,
-        ExtraToalett: Number(es.ExtraToalett) || 0,
-        inglassadDusch: Number(es.inglassadDusch) || 0,
+        Persinner: 0, // Allt ingår
+        ExtraBadrum: 0,
+        ExtraToalett: 0,
+        inglassadDusch: 0,
       },
     ],
   };
