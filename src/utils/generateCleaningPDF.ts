@@ -85,7 +85,7 @@ export async function generateCleaningPDF(): Promise<Buffer> {
       <li><span class="tick">✅</span>Alla speglar putsas.</li>
       <li><span class="tick">✅</span>Toalettstol och lock rengörs på in- och utsida.</li>
       <li><span class="tick">✅</span>Handfat rengörs på in- och utsida.</li>
-      <li><span class="tick">✅</span>Badkar/duschväggar rengörs och avkalkas. Inglasad duschhörna är ett tillval och ingår inte i grundpriset.</li>
+      <li><span class="tick">✅</span>Badkar/duschväggar rengörs och avkalkas. Inglasad duschhörna ingår i det fasta priset.</li>
       <li><span class="tick">✅</span>Golvet under badkar.</li>
       <li><span class="tick">✅</span>Kaklade ytor rengörs.</li>
       <li><span class="tick">✅</span>Målade väggar våttorkas eller dammtorkas.</li>
@@ -95,11 +95,11 @@ export async function generateCleaningPDF(): Promise<Buffer> {
     </ul>
   </div>
 
-  <h2>Ingår inte i grundpriset</h2>
+  <h2>Allt ingår – bra att veta</h2>
   <div class="card">
     <ul>
-      <li>Persienner, extra badrum, extra toalett och inglasad duschhörna är tillval.</li>
-      <li>Städning av balkong, förråd och garage utförs efter överenskommelse.</li>
+      <li>Persienner, extra badrum, extra toalett och inglasad duschhörna ingår i det fasta priset – inga tillval.</li>
+      <li>Städning av balkong, förråd och garage ingår i det fasta priset.</li>
       <li>Städning bakom vitvaror utförs om de dragits fram av kund.</li>
       <li>Vid kraftig nedsmutsning kan ett tillägg tillkomma – eventuella tillägg godkänns alltid av dig i förväg.</li>
     </ul>
