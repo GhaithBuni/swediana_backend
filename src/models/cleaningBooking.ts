@@ -56,6 +56,10 @@ export interface ICleaningBooking extends Document {
   };
 
   status: "pending" | "confirmed" | "cancelled";
+  scriveDocumentId?: string;
+  signingUrl?: string;
+  signingStatus?: string;
+  signedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -123,6 +127,10 @@ const CleaningBookingSchema = new Schema<ICleaningBooking>(
       enum: ["pending", "confirmed", "cancelled"],
       default: "pending",
     },
+    scriveDocumentId: { type: String },
+    signingUrl: { type: String },
+    signingStatus: { type: String },
+    signedAt: { type: Date },
   },
   { timestamps: true },
 );

@@ -14,6 +14,7 @@ import discountRoute from "./routes/discountRoute";
 import contact from "./routes/contactRoutes";
 import foretagstad from "./routes/foretagstadRoute";
 import phone from "./routes/phoneRoute";
+import scriveRoutes from "./routes/scriveRoutes";
 import cors from "cors";
 
 const app = express();
@@ -21,6 +22,7 @@ const port = 4000;
 const mongouri = process.env.MONGODB_URI;
 
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 app.use(cors());
 
 mongoose
@@ -41,6 +43,7 @@ app.use("/discount", discountRoute);
 app.use("/contact", contact);
 app.use("/foretagstad", foretagstad);
 app.use("/phone", phone);
+app.use("/scrive", scriveRoutes);
 
 seedInitialPrices();
 seedInitialPricesCleaning();

@@ -9,6 +9,7 @@ import validateJWT from "../middlewares/validateJWT";
 import CleaningBookingModel from "../models/cleaningBooking";
 import lockedDateService from "../services/lockedDateCleaningService";
 import { sendConfirmationEmailCleaning } from "../services/confiramtionService";
+import { attachSigning } from "./scriveRoutes";
 const router = express.Router();
 
 router.get("/", validateJWT, async (req, res) => {
@@ -166,7 +167,15 @@ router.post("/", async (req, res) => {
       return res.status(400).json(result);
     }
 
-    return res.status(201).json(result);
+    // Scrive BankID signing (graceful: booking succeeds even if unconfigured)
+    let signingUrl: string | null = null;
+    try {
+      const s = await attachSigning(result.data);
+      signingUrl = s?.signingUrl ?? null;
+    } catch (e) {
+      console.error("Scrive attach failed", e);
+    }
+    return res.status(201).json({ ...result, signingUrl, data: { ...result.data?.toObject?.() ?? result.data, signingUrl } });
   } catch (err) {
     console.error("Error creating cleaning booking:", err);
     return res.status(500).json({ error: "Could not create cleaning booking" });
