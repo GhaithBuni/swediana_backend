@@ -238,12 +238,18 @@ export const sendConfirmationEmailCleaning = async ({
 
     const html = buildEmailHtml(booking);
 
-    // Read the PDF file
-    const pdfPath = path.join(
-      process.cwd(),
-      "public/pdfs/Bokningsbekräftelse-flyttstädning.pdf",
-    );
-    const pdfBuffer = await readFile(pdfPath);
+    // PDF attachment is optional: a missing file on the server must
+    // never block the confirmation email itself.
+    let pdfBuffer: Buffer | null = null;
+    try {
+      const pdfPath = path.join(
+        process.cwd(),
+        "public/pdfs/Bokningsbekr\u00e4ftelse-flyttst\u00e4dning.pdf",
+      );
+      pdfBuffer = await readFile(pdfPath);
+    } catch (pdfErr) {
+      console.warn("Confirmation PDF missing, sending without attachment:", pdfErr);
+    }
 
     const subject = `Bokningsbekräftelse #${
       booking.bookingNumber
@@ -256,19 +262,23 @@ export const sendConfirmationEmailCleaning = async ({
       to: booking.email,
       subject,
       html,
-      attachments: [
-        {
-          filename: "Bokningsbekräftelse-flyttstädning.pdf",
-          content: pdfBuffer,
-        },
-      ],
+      ...(pdfBuffer
+        ? {
+            attachments: [
+              {
+                filename: "Bokningsbekr\u00e4ftelse-flyttst\u00e4dning.pdf",
+                content: pdfBuffer,
+              },
+            ],
+          }
+        : {}),
     });
 
     if (error) {
       console.error("Error sending confirmation email:", error);
       return {
         success: false,
-        message: "Failed to send confirmation email",
+        message: `Failed to send confirmation email: ${error.message || error.name || "Resend error"}`,
         statusCode: 500,
       };
     }
@@ -285,7 +295,7 @@ export const sendConfirmationEmailCleaning = async ({
     console.error("Error sending confirmation email:", err);
     return {
       success: false,
-      message: "Failed to send confirmation email",
+      message: `Failed to send confirmation email: ${err instanceof Error ? err.message : String(err)}`,
       statusCode: 500,
     };
   }
@@ -328,7 +338,7 @@ export const sendConfirmationEmailBygg = async ({
       console.error("Error sending confirmation email:", error);
       return {
         success: false,
-        message: "Failed to send confirmation email",
+        message: `Failed to send confirmation email: ${error.message || error.name || "Resend error"}`,
         statusCode: 500,
       };
     }
@@ -345,7 +355,7 @@ export const sendConfirmationEmailBygg = async ({
     console.error("Error sending confirmation email:", err);
     return {
       success: false,
-      message: "Failed to send confirmation email",
+      message: `Failed to send confirmation email: ${err instanceof Error ? err.message : String(err)}`,
       statusCode: 500,
     };
   }
