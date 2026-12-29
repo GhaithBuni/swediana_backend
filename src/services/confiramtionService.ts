@@ -2,6 +2,7 @@ import ByggBookingModel from "../models/byggBooking";
 import CleaningBookingModel from "../models/cleaningBooking";
 import { Resend } from "resend";
 import { generateCleaningPDF } from "../utils/generateCleaningPDF";
+import { generateContractPDF } from "../utils/generateContractPDF";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 interface ConfirmationEmailData { id: string; }
@@ -42,7 +43,7 @@ function buildEmailHtml(booking:any, hasPdf:boolean, serviceLabel="Flyttstäd") 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${row("Namn",booking.name)}${row("E-post",booking.email)}${row("Telefon",booking.phone)}${row("Adress",booking.addressStreet)}</table></td></tr>
 <tr><td style="vertical-align:top;padding:0 0 14px;"><h3 style="margin:0 0 6px;font-size:14px;color:#0f766e;">Bokning</h3>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${row("Tjänst",serviceLabel)}${row("Datum",formatDateSE(booking.date))}${row("Tid",timeLabel)}${row("Objektsstorlek",booking.size?booking.size+" m²":"—")}</table></td></tr></table>
-${hasPdf?`<div style="margin:6px 0 16px;padding:13px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;text-align:center;font-size:13px;color:#065f46;">📎 <strong>Bokningsbekräftelse med checklista finns bifogad som PDF</strong></div>`:""}
+${hasPdf?`<div style="margin:6px 0 16px;padding:13px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;text-align:center;font-size:13px;color:#065f46;">📎 <strong>${serviceLabel==="Flyttstäd"?"Avtalsvillkor för flyttstädning finns bifogade som PDF":"Bokningsbekräftelse finns bifogad som PDF"}</strong></div>`:""}
 </td></tr>
 <tr><td style="padding:18px 28px;background:#0b2239;color:#fff;">
 <h3 style="margin:0 0 8px;font-size:16px;">Prisdetaljer</h3>
@@ -51,7 +52,7 @@ ${hasPdf?`<div style="margin:6px 0 16px;padding:13px;background:#ecfdf5;border:1
 <tr><td style="padding:8px 0;font-size:17px;font-weight:800;">Att betala${withRut?" (efter RUT)":""}</td><td style="padding:8px 0;font-size:17px;font-weight:800;text-align:right;">${SEK(total)}</td></tr></table></td></tr>
 <tr><td style="padding:20px 28px 24px;font-size:13px;color:#4b5563;line-height:1.65;">
 <p style="margin:0 0 10px;"><strong style="color:#0b2239;">Allt ingår:</strong> fönsterputs, städmaterial, persienner, extra badrum/toalett, inglasad duschhörna samt balkong, förråd och garage – inga tillval. Eventuella tillägg godkänns alltid av dig i förväg.</p>
-<p style="margin:0 0 10px;"><strong style="color:#0b2239;">14 dagars besiktningsgaranti.</strong> Avbokning senast 24 timmar före bokad tid utan kostnad.</p>
+<p style="margin:0 0 10px;"><strong style="color:#0b2239;">14 dagars besiktningsgaranti.</strong> Av- och ombokning utan kostnad senast 24 timmar före bokad tid (se bifogade avtalsvillkor).</p>
 <p style="margin:0 0 10px;">Frågor eller ändring? Ring <a href="tel:+46108085625" style="color:#0f766e;font-weight:700;">010-808 56 25</a> eller svara på detta mejl.</p>
 <p style="margin:0;font-size:12px;color:#9ca3af;">Priset efter RUT förutsätter RUT-utrymme och Skatteverkets villkor. Bokad: ${new Intl.DateTimeFormat("sv-SE",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Stockholm"}).format(new Date(booking.createdAt))}</p>
 </td></tr></table>
@@ -62,12 +63,12 @@ ${hasPdf?`<div style="margin:6px 0 16px;padding:13px;background:#ecfdf5;border:1
 async function send(booking:any, serviceLabel:string) {
   if (!process.env.RESEND_API_KEY) return {success:false,message:"Email configuration missing",statusCode:500};
   let pdfBuffer: Buffer|null = null;
-  try { pdfBuffer = await generateCleaningPDF(booking); } catch(e){ console.warn("Confirmation PDF generation failed, sending without attachment:",e); }
+  try { pdfBuffer = serviceLabel==="Flyttstäd" ? await generateContractPDF(booking) : await generateCleaningPDF(booking); } catch(e){ console.warn("Confirmation PDF generation failed, sending without attachment:",e); }
   const html = buildEmailHtml(booking, Boolean(pdfBuffer), serviceLabel);
   const subject = `Bokningsbekräftelse #${booking.bookingNumber} – ${serviceLabel} ${formatDateSE(booking.date)}, ${desiredTime(booking)}`;
   const fromEmail = process.env.FROM_EMAIL || "onboarding@resend.dev";
   const {data,error} = await resend.emails.send({from:`Swediana <${fromEmail}>`,to:booking.email,subject,html,
-    ...(pdfBuffer?{attachments:[{filename:"Bokningsbekräftelse-flyttstädning.pdf",content:pdfBuffer}]}:{})});
+    ...(pdfBuffer?{attachments:[{filename: serviceLabel==="Flyttstäd" ? "Avtalsvillkor-flyttstädning.pdf" : "Bokningsbekräftelse-byggstadning.pdf",content:pdfBuffer}]}:{})});
   if (error) return {success:false,message:`Failed to send confirmation email: ${error.message||error.name||"Resend error"}`,statusCode:500};
   console.log(`✅ Confirmation email sent to ${booking.email} (${data?.id}) pdf=${Boolean(pdfBuffer)}`);
   return {success:true,message:"Email sent successfully",statusCode:200};
