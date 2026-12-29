@@ -1,181 +1,227 @@
-// utils/generateCleaningPDF.ts
-import puppeteer from "puppeteer";
+// Contract PDF generated with pure Node.js — no Chrome/Puppeteer required.
+// Render does not provide a Puppeteer Chrome binary, so this builds a small,
+// valid PDF 1.4 document by hand using the built-in Helvetica fonts and
+// WinAnsiEncoding (which covers Swedish å/ä/ö and common punctuation).
 
-export async function generateCleaningPDF(): Promise<Buffer> {
-  const browser = await puppeteer.launch({
-    // If running in Docker/CI, you may need:
-    // args: ["--no-sandbox", "--disable-setuid-sandbox"],
+type PdfLine = {
+  text: string;
+  x: number;
+  size: number;
+  bold?: boolean;
+  color?: [number, number, number];
+  spaceBefore?: number;
+};
+
+const PAGE_WIDTH = 595.28; // A4, points
+const PAGE_HEIGHT = 841.89;
+const MARGIN_X = 50;
+const TOP_Y = PAGE_HEIGHT - 56;
+const BOTTOM_Y = 52;
+const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_X * 2;
+
+const NAVY: [number, number, number] = [0.043, 0.133, 0.224]; // #0b2239
+const TEAL: [number, number, number] = [0.059, 0.463, 0.431]; // #0f766e
+const GRAY: [number, number, number] = [0.294, 0.333, 0.388]; // #4b5563
+
+const value = (v: any): string => {
+  if (v === undefined || v === null || v === "") return "—";
+  return String(v);
+};
+
+// Characters outside Latin-1 that exist in WinAnsiEncoding (CP1252).
+const WIN_ANSI_EXTRA: Record<string, number> = {
+  "€": 0x80,
+  "‚": 0x82,
+  "„": 0x84,
+  "…": 0x85,
+  "†": 0x86,
+  "‡": 0x87,
+  "‰": 0x89,
+  "‹": 0x8b,
+  "‘": 0x91,
+  "’": 0x92,
+  "“": 0x93,
+  "”": 0x94,
+  "•": 0x95,
+  "–": 0x96,
+  "—": 0x97,
+  "™": 0x99,
+  "›": 0x9b,
+};
+
+/** Encode a JS string as an escaped PDF literal string in WinAnsi. */
+function pdfString(text: string): string {
+  let out = "(";
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0x3f;
+    let byte: number;
+    if (code >= 0x20 && code <= 0x7e) byte = code;
+    else if (code >= 0xa0 && code <= 0xff) byte = code; // å ä ö Å Ä Ö é ü … in WinAnsi
+    else if (WIN_ANSI_EXTRA[ch] !== undefined) byte = WIN_ANSI_EXTRA[ch];
+    else byte = 0x3f; // "?" for anything WinAnsi cannot represent
+
+    if (byte === 0x28 || byte === 0x29 || byte === 0x5c) {
+      out += "\\" + String.fromCharCode(byte); // escape ( ) \
+    } else if (byte < 0x20 || byte > 0x7e) {
+      out += "\\" + byte.toString(8).padStart(3, "0"); // octal escape
+    } else {
+      out += String.fromCharCode(byte);
+    }
+  }
+  return out + ")";
+}
+
+/** Rough Helvetica text width estimate, good enough for line wrapping. */
+function textWidth(text: string, size: number, bold = false): number {
+  let width = 0;
+  for (const ch of text) {
+    if (ch === " ") width += 0.278;
+    else if ("iljtf.,:;|'!".includes(ch)) width += 0.28;
+    else if ("mwMW".includes(ch)) width += 0.889;
+    else if (ch >= "A" && ch <= "Z") width += 0.667;
+    else if (ch >= "0" && ch <= "9") width += 0.556;
+    else width += 0.5;
+  }
+  return width * size * (bold ? 1.03 : 1);
+}
+
+function wrap(text: string, size: number, maxWidth: number, bold = false): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [""];
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (current && textWidth(candidate, size, bold) > maxWidth) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+
+function buildLines(b: any): PdfLine[] {
+  const total = b.priceDetails?.totals?.grandTotal ?? b.price ?? b.totalPrice;
+  const msg = String(b.message || "");
+  const timeMatch = msg.match(/Önskad tid:\s*([^|]+)/i);
+  const timeText = b.time || (timeMatch ? timeMatch[1].trim() : "");
+  let dateText = "";
+  if (b.date) { const d=new Date(b.date); dateText=Number.isNaN(d.getTime())?String(b.date):d.toLocaleDateString("sv-SE",{weekday:"long",year:"numeric",month:"long",day:"numeric"}); }
+  const lines: PdfLine[] = [];
+  const addWrapped=(text:string,opts:Omit<PdfLine,"text">&{maxWidth?:number})=>{const{maxWidth=CONTENT_WIDTH-(opts.x-MARGIN_X),...o}=opts;wrap(text,opts.size,maxWidth,opts.bold).forEach((p,i)=>lines.push({...o,text:p,spaceBefore:i===0?opts.spaceBefore:0}));};
+  const heading=(t:string)=>addWrapped(t,{x:MARGIN_X,size:14,bold:true,color:NAVY,spaceBefore:18});
+  const bullet=(t:string)=>{wrap(t,11,CONTENT_WIDTH-16).forEach((p,i)=>lines.push({text:i===0?`•  ${p}`:p,x:i===0?MARGIN_X:MARGIN_X+16,size:11,color:NAVY,spaceBefore:i===0?5:0}));};
+  addWrapped("Bokningsbekräftelse – Flyttstädning",{x:MARGIN_X,size:20,bold:true,color:TEAL});
+  addWrapped("Swediana AB, org.nr 559518-0620, Emil Sjögrens väg 16A, 741 43 Knivsta · 010-808 56 25 · info@swediana.se",{x:MARGIN_X,size:10,color:NAVY,spaceBefore:8});
+  const rows:Array<[string,string]>=[["Bokningsnummer",`#${value(b.bookingNumber)}`],["Kund",value(b.name)],["E-post / Telefon",`${value(b.email)} / ${value(b.phone)}`],["Adress",value(b.addressStreet)],["Datum",dateText||"—"],["Tid",timeText||"—"],["Objektsstorlek",b.size?`${b.size} m²`:"—"]];
+  if(total){const rut=/Pris med RUT/i.test(msg); if(rut){rows.push(["Pris före RUT-avdrag",`${total*2} kr`],["RUT-avdrag (50 %)",`-${total} kr`]);} rows.push(["Att betala",`${total} kr`]);}
+  const valueX=MARGIN_X+165;
+  rows.forEach(([label,val],ri)=>{wrap(val,11,PAGE_WIDTH-MARGIN_X-valueX).forEach((p,i)=>{if(i===0){lines.push({text:label,x:MARGIN_X,size:11,bold:true,color:NAVY,spaceBefore:ri===0?18:7});lines.push({text:p,x:valueX,size:11,color:NAVY,spaceBefore:-(11*1.35)});}else lines.push({text:p,x:valueX,size:11,color:NAVY});});});
+  heading("Allt ingår – inga tillval");
+  ["Fönsterputs och städmaterial ingår.","Persienner, extra badrum/toalett och inglasad duschhörna ingår.","Balkong, förråd och garage ingår.","Tvättmaskin, torktumlare och badrumsglas städas.","Extra avgift endast vid kraftig nedsmutsning, alltid godkänd av dig i förväg."].forEach(bullet);
+  heading("Checklista – flyttstädning");
+  ["Alla rum: dammsugning, våttorkning av golv och lister, damning av väggar/tak, dörrar, element, garderober in- och utvändigt, strömbrytare och fasta lampor.","Kök: spis, ugn och fläkt in- och utvändigt, kyl/frys in- och utvändigt, skåp och lådor in- och utvändigt, bänkskivor, diskho och kaklade ytor.","Badrum/toalett: kakel, fogar och klinkers, speglar, toalett, handfat, badkar/dusch avkalkas, golvbrunn rensas, ventiler rengörs.","Fönster putsas in- och utvändigt där det är åtkomligt."].forEach(bullet);
+  heading("Garanti, avbokning och betalning");
+  ["Besiktningsgaranti 14 dagar från städdagen – synpunkter åtgärdas kostnadsfritt.","Avbokning senast 24 timmar före bokad tid utan kostnad: ring 010-808 56 25 eller svara på bekräftelsemejlet.","Faktura skickas via e-post efter utförd städning, betalning inom 10 dagar. Vi ansöker om RUT-avdraget hos Skatteverket.","Förberedelse: bostaden bör vara tömd på möbler och personliga föremål; kyl/frys tömda och avfrostade."].forEach(bullet);
+  addWrapped("Swediana AB · ISO 9001 · ISO 14001 · F-skatt · Ansvarsförsäkring · ID06",{x:MARGIN_X,size:10,color:GRAY,spaceBefore:16});
+  return lines;
+}
+
+/** Split lines into pages and render each page's content stream. */
+function renderPages(lines: PdfLine[]): string[] {
+  const pages: string[] = [];
+  let ops: string[] = [];
+  let y = TOP_Y;
+
+  const flush = () => {
+    pages.push(ops.join("\n"));
+    ops = [];
+    y = TOP_Y;
+  };
+
+  for (const line of lines) {
+    const lineHeight = line.size * 1.35;
+    const advance = lineHeight + (line.spaceBefore ?? 0);
+    if (y - advance < BOTTOM_Y && ops.length > 0) flush();
+    y -= advance;
+    const [r, g, bl] = line.color ?? NAVY;
+    ops.push(
+      `BT /${line.bold ? "F2" : "F1"} ${line.size} Tf ${r} ${g} ${bl} rg ` +
+        `${line.x.toFixed(2)} ${y.toFixed(2)} Td ${pdfString(line.text)} Tj ET`
+    );
+  }
+  flush();
+  return pages;
+}
+
+export async function generateCleaningPDF(b: any = {}): Promise<Buffer> {
+  const pageStreams = renderPages(buildLines(b ?? {}));
+
+  // Object layout:
+  // 1 = Catalog, 2 = Pages, 3 = Helvetica, 4 = Helvetica-Bold,
+  // then per page: Page object + Contents object.
+  const objects: Buffer[] = [];
+  const pageObjectIds = pageStreams.map((_, i) => 5 + i * 2);
+
+  objects[1] = Buffer.from("<< /Type /Catalog /Pages 2 0 R >>", "ascii");
+  objects[2] = Buffer.from(
+    `<< /Type /Pages /Kids [${pageObjectIds.map((id) => `${id} 0 R`).join(" ")}] ` +
+      `/Count ${pageObjectIds.length} >>`,
+    "ascii"
+  );
+  objects[3] = Buffer.from(
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "ascii"
+  );
+  objects[4] = Buffer.from(
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    "ascii"
+  );
+
+  pageStreams.forEach((stream, i) => {
+    const pageId = pageObjectIds[i];
+    const contentId = pageId + 1;
+    const streamBytes = Buffer.from(stream, "ascii");
+    objects[pageId] = Buffer.from(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] ` +
+        `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`,
+      "ascii"
+    );
+    objects[contentId] = Buffer.concat([
+      Buffer.from(`<< /Length ${streamBytes.length} >>\nstream\n`, "ascii"),
+      streamBytes,
+      Buffer.from("\nendstream", "ascii"),
+    ]);
   });
 
-  try {
-    const page = await browser.newPage();
+  const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", "latin1")];
+  const offsets: number[] = [0];
+  let length = chunks[0].length;
 
-    const html = `<!doctype html>
-<html lang="sv">
-<head>
-<meta charset="utf-8"/>
-<title>Swediana – Flyttstädning</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<style>
-  @page { size: A4; margin: 14mm 16mm 18mm 16mm; }
-  :root { --ink:#111827; --muted:#4b5563; --brand:#0ea5e9; --accent:#10b981; --rule:#e5e7eb; }
-  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"Noto Sans","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; color:var(--ink); line-height:1.55; font-size:11.5pt; }
-  .wrap { max-width:720px; margin:0 auto; }
-  h1{font-size:24pt;color:var(--brand);margin:0 0 12px}
-  h2{font-size:14.5pt;margin:18px 0 8px}
-  p{margin:8px 0}
-  .card{border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}
-  ul{margin:6px 0 6px 0; padding-left:0; list-style:none}
-  li{margin:6px 0}
-  .tick{color:var(--accent); font-weight:700; margin-right:6px}
-  .note{color:var(--muted); font-size:10.5pt}
-  .lead{font-size:12.5pt}
-  .hr{height:1px;background:var(--rule);margin:14px 0}
-</style>
-</head>
-<body>
-<div class="wrap">
-  <h1>Flyttstädning – Vad som ingår</h1>
-  <p class="lead"><strong>Fast pris för komplett flyttstädning enligt vår checklista. Fönsterputs och städmaterial ingår. Eventuella tillägg godkänns alltid av dig i förväg.</strong></p>
-  <p>Vår professionella flyttstädning gör flytten enklare – vår checklista är anpassad efter hyresvärdarnas krav i alla städer vi jobbar i, för att säkerställa att din bostad blir godkänd av både hyresvärd och mäklare.</p>
-
-  <h2>Ingår i Flyttstädning</h2>
-  <div class="card">
-    <ul>
-      <li><span class="tick">✅</span>Alla fria ytor ska dammsugas och torkas rent.</li>
-      <li><span class="tick">✅</span>Damning av väggar och tak.</li>
-      <li><span class="tick">✅</span>Golv och golvlister.</li>
-      <li><span class="tick">✅</span>Dörrar och trösklar.</li>
-      <li><span class="tick">✅</span>Fönsterkarmar.</li>
-      <li><span class="tick">✅</span>Fönsterputsning.</li>
-      <li><span class="tick">✅</span>Utrymmen mellan elementen.</li>
-      <li><span class="tick">✅</span>Garderober rengörs på utsidan och insidan.</li>
-      <li><span class="tick">✅</span>Strömbrytare, fasta lampor och andra fasta prylar.</li>
-    </ul>
-  </div>
-
-  <h2>Köket</h2>
-  <div class="card">
-    <ul>
-      <li><span class="tick">✅</span>Spisen rengörs ut- och invändigt.</li>
-      <li><span class="tick">✅</span>Köksfläkt rengörs in- och utvändigt.</li>
-      <li><span class="tick">✅</span>Golv- och väggytor bakom spisen rengörs.</li>
-      <li><span class="tick">✅</span>Skåp över kyl och frys rengörs ut- och invändigt.</li>
-      <li><span class="tick">✅</span>Utrymmen under kyl och frys rengörs.</li>
-      <li><span class="tick">✅</span>Kyl, sval och frys rengörs in- och utvändigt.</li>
-      <li><span class="tick">✅</span>Målade väggar avfläckas.</li>
-      <li><span class="tick">✅</span>Kaklade ytor rengörs.</li>
-      <li><span class="tick">✅</span>Utrymmen mellan vägg och element rengörs.</li>
-      <li><span class="tick">✅</span>Snickerier våttorkas.</li>
-      <li><span class="tick">✅</span>Bänkskivor.</li>
-      <li><span class="tick">✅</span>Skärbrädor på över- och undersida.</li>
-      <li><span class="tick">✅</span>Skafferi våttorkas på ut- och insida.</li>
-      <li><span class="tick">✅</span>Alla köksskåp våttorkas på ut- och insida.</li>
-      <li><span class="tick">✅</span>Ytan ovanpå väggskåpen i köket våttorkas.</li>
-      <li><span class="tick">✅</span>Lampskärmar och kåpor till armaturer rengörs.</li>
-      <li><span class="tick">✅</span>Diskhoar och avloppsventiler i diskho rengörs.</li>
-    </ul>
-  </div>
-
-  <h2>Badrum/Toalett</h2>
-  <div class="card">
-    <ul>
-      <li><span class="tick">✅</span>Kakel, fogar och klinkers putsas.</li>
-      <li><span class="tick">✅</span>Badrumsskåp rengörs in- och utvändigt.</li>
-      <li><span class="tick">✅</span>Alla speglar putsas.</li>
-      <li><span class="tick">✅</span>Toalettstol och lock rengörs på in- och utsida.</li>
-      <li><span class="tick">✅</span>Handfat rengörs på in- och utsida.</li>
-      <li><span class="tick">✅</span>Badkar/duschväggar rengörs och avkalkas. Inglasad duschhörna ingår i det fasta priset.</li>
-      <li><span class="tick">✅</span>Golvet under badkar.</li>
-      <li><span class="tick">✅</span>Kaklade ytor rengörs.</li>
-      <li><span class="tick">✅</span>Målade väggar våttorkas eller dammtorkas.</li>
-      <li><span class="tick">✅</span>Tvättmaskin, torktumlare och torkskåp rengörs (utvändigt).</li>
-      <li><span class="tick">✅</span>Rensning av golvbrunn.</li>
-      <li><span class="tick">✅</span>Luftventiler och galler rengörs.</li>
-    </ul>
-  </div>
-
-  <h2>Allt ingår – bra att veta</h2>
-  <div class="card">
-    <ul>
-      <li>Persienner, extra badrum, extra toalett och inglasad duschhörna ingår i det fasta priset – inga tillval.</li>
-      <li>Städning av balkong, förråd och garage ingår i det fasta priset.</li>
-      <li>Städning bakom vitvaror utförs om de dragits fram av kund.</li>
-      <li>Vid kraftig nedsmutsning kan ett tillägg tillkomma – eventuella tillägg godkänns alltid av dig i förväg.</li>
-    </ul>
-  </div>
-
-  <h2>Förberedelser inför flyttstädning</h2>
-  <div class="card">
-    <p>För att vi ska kunna utföra en fullständig och effektiv städning rekommenderar vi att följande förberedelser görs innan vi kommer:</p>
-    <ul>
-      <li><span class="tick">✅</span>Frigör ytor: Bostaden bör vara fri från möbler och personliga föremål så att vi får tillgång till alla ytor.</li>
-      <li><span class="tick">✅</span>Frys och kyl: Töm, frosta av och stäng av kyl och frys. Om du vill ha städning bakom dessa, vänligen dra ut dem från väggen.</li>
-      <li><span class="tick">✅</span>Vattenlås: Rengör vattenlås under handfat och diskho för bästa resultat.</li>
-      <li><span class="tick">✅</span>Särskilda önskemål: Meddela oss gärna i förväg om det finns områden som kräver extra uppmärksamhet.</li>
-    </ul>
-    <p class="note">Genom att förbereda bostaden på detta sätt säkerställer du att vi kan göra en noggrann städning som blir godkänd av hyresvärd eller mäklare.</p>
-  </div>
-
-  <h2>Av- och Ombokning</h2>
-  <div class="card">
-    <p>Har du fått en ändring i ditt schema eller behöver justera städtiden? Inga problem – vi hjälper dig!</p>
-    <ul>
-      <li><span class="tick">✅</span>Avbokning 24 timmar innan är inget problem.</li>
-    </ul>
-    <p class="note">Kontakta oss så snart som möjligt vid ändringar, så hittar vi en tid som passar dig bäst.</p>
-  </div>
-
-  <h2>Nycklar</h2>
-  <div class="card">
-    <p>Om ni inte har möjlighet att vara hemma vid städningen, ring oss några dagar innan den bokade tiden så kommer vi förbi och hämtar en nyckel. Efter städning lämnar vi nycklarna i din brevlåda.</p>
-  </div>
-
-  <h2>Betalning</h2>
-  <div class="card">
-    <p>Efter avslutad städning är det dags för betalning. Våra priser är beräknade med RUT-avdraget och moms. Ni kommer att erhålla en faktura via e-post, och vi ansöker om RUT-avdraget hos Skatteverket. Ni har 10 dagar på er att betala fakturan.</p>
-  </div>
-
-  <h2>Vår städgaranti – din trygghet vid flyttstädning</h2>
-  <div class="card">
-    <p>När du bokar flyttstädning hos oss kan du känna dig helt trygg. Vi är stolta över vårt arbete och lämnar alltid en kvalitetsgaranti på städningen. Efter avslutat arbete lämnar vi en checklista på diskbänken tillsammans med information om garantin, så att både du och nästa hyresgäst kan känna er säkra på att allt är i toppskick.</p>
-    <p><strong>Så fungerar vår garanti:</strong></p>
-    <ul>
-      <li><span class="tick">✅</span>Garantin gäller i 14 dagar från städdagen.</li>
-      <li><span class="tick">✅</span>Den nya hyresgästen har 3 dagar från inflyttning att inkomma med eventuella synpunkter.</li>
-      <li><span class="tick">✅</span>Skulle något mot förmodan inte vara godkänt, åtgärdar vi det snabbt och kostnadsfritt.</li>
-    </ul>
-    <p><strong>Viktigt att tänka på:</strong></p>
-    <ul>
-      <li><span class="tick">✅</span>Bostaden ska inte användas efter städningen.</li>
-      <li><span class="tick">✅</span>Det är ditt ansvar som kund att informera hyresvärden om vår garanti och att vi gärna återstädar vid behov.</li>
-    </ul>
-  </div>
-
-  <h2>RUT-avdrag – halva priset på din flyttstädning</h2>
-  <div class="card">
-    <p>Priserna för flyttstädning visas efter RUT-avdrag. Det förutsätter att du har RUT-utrymme kvar och uppfyller Skatteverkets villkor. Saknar du RUT-utrymme betalar du priset före RUT-avdrag.</p>
-    <ul>
-      <li><span class="tick">✅</span>Du betalar endast 50 % av arbetskostnaden</li>
-      <li><span class="tick">✅</span>Vi söker RUT-avdraget åt dig – enkelt och smidigt</li>
-      <li><span class="tick">✅</span>Gäller privatpersoner med RUT-utrymme kvar enligt Skatteverkets villkor</li>
-    </ul>
-    <p class="note">Alla priser som visas på vår hemsida är redan beräknade med RUT-avdraget. Läs mer om villkor och regler på Skatteverkets hemsida.</p>
-  </div>
-</div>
-</body>
-</html>`;
-
-    await page.setContent(html, { waitUntil: "networkidle0" });
-    const pdfData = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: { top: "12mm", right: "12mm", bottom: "14mm", left: "12mm" },
-    });
-
-    await page.close();
-    return Buffer.from(pdfData);
-  } finally {
-    await browser.close();
+  for (let id = 1; id < objects.length; id++) {
+    offsets[id] = length;
+    const chunk = Buffer.concat([
+      Buffer.from(`${id} 0 obj\n`, "ascii"),
+      objects[id],
+      Buffer.from("\nendobj\n", "ascii"),
+    ]);
+    chunks.push(chunk);
+    length += chunk.length;
   }
+
+  const xrefStart = length;
+  let xref = `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < objects.length; id++) {
+    xref += `${String(offsets[id]).padStart(10, "0")} 00000 n \n`;
+  }
+  xref +=
+    `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\n` +
+    `startxref\n${xrefStart}\n%%EOF\n`;
+  chunks.push(Buffer.from(xref, "ascii"));
+
+  return Buffer.concat(chunks);
 }
