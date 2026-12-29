@@ -279,7 +279,7 @@ export const sendConfirmationEmailMoving = async ({
   try {
     const booking = await MovingBookingModel.findById(id);
     if (!booking) {
-      return { success: false, message: "Booking not found", statusCode: 404 };
+      return { success: false, message: "Booking not found", statusCode: 404, status: null };
     }
 
     if (!process.env.RESEND_API_KEY) {
@@ -288,6 +288,7 @@ export const sendConfirmationEmailMoving = async ({
         success: false,
         message: "Email configuration missing",
         statusCode: 500,
+        status: booking.status ?? null,
       };
     }
 
@@ -327,16 +328,23 @@ export const sendConfirmationEmailMoving = async ({
         success: false,
         message: "Failed to send confirmation email",
         statusCode: 500,
+        status: booking.status ?? null,
       };
     }
 
     console.log(`✅ Confirmation email sent to ${booking.email}`);
     console.log(`📧 Message ID: ${data?.id}`);
 
+    // Confirmation sent -> booking is confirmed (never override a cancellation)
+    if (!booking.status || booking.status === "pending") {
+      booking.status = "confirmed";
+      try { await booking.save(); } catch (e) { console.error("Could not save confirmed status", e); }
+    }
     return {
       success: true,
       message: "Email sent successfully",
       statusCode: 200,
+      status: booking.status,
     };
   } catch (err) {
     console.error("Error sending email:", err);
@@ -344,6 +352,7 @@ export const sendConfirmationEmailMoving = async ({
       success: false,
       message: "Failed to send confirmation email",
       statusCode: 500,
+      status: null,
     };
   }
 };

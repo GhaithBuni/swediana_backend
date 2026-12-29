@@ -61,7 +61,7 @@ ${hasPdf?`<div style="margin:6px 0 16px;padding:13px;background:#ecfdf5;border:1
 }
 
 async function send(booking:any, serviceLabel:string) {
-  if (!process.env.RESEND_API_KEY) return {success:false,message:"Email configuration missing",statusCode:500};
+  if (!process.env.RESEND_API_KEY) return {success:false,message:"Email configuration missing",statusCode:500,status:booking.status??null};
   let pdfBuffer: Buffer|null = null;
   try { pdfBuffer = serviceLabel==="Flyttstäd" ? await generateContractPDF(booking) : await generateCleaningPDF(booking); } catch(e){ console.warn("Confirmation PDF generation failed, sending without attachment:",e); }
   const html = buildEmailHtml(booking, Boolean(pdfBuffer), serviceLabel);
@@ -69,16 +69,21 @@ async function send(booking:any, serviceLabel:string) {
   const fromEmail = process.env.FROM_EMAIL || "onboarding@resend.dev";
   const {data,error} = await resend.emails.send({from:`Swediana <${fromEmail}>`,to:booking.email,subject,html,
     ...(pdfBuffer?{attachments:[{filename: serviceLabel==="Flyttstäd" ? "Avtalsvillkor-flyttstädning.pdf" : "Bokningsbekräftelse-byggstadning.pdf",content:pdfBuffer}]}:{})});
-  if (error) return {success:false,message:`Failed to send confirmation email: ${error.message||error.name||"Resend error"}`,statusCode:500};
+  if (error) return {success:false,message:`Failed to send confirmation email: ${error.message||error.name||"Resend error"}`,statusCode:500,status:booking.status??null};
   console.log(`✅ Confirmation email sent to ${booking.email} (${data?.id}) pdf=${Boolean(pdfBuffer)}`);
-  return {success:true,message:"Email sent successfully",statusCode:200};
+  // Confirmation sent -> booking is confirmed (never override a cancellation)
+  if (!booking.status || booking.status === "pending") {
+    booking.status = "confirmed";
+    try { await booking.save(); } catch (e) { console.error("Could not save confirmed status", e); }
+  }
+  return {success:true,message:"Email sent successfully",statusCode:200,status:booking.status};
 }
 
 export const sendConfirmationEmailCleaning = async ({id}:ConfirmationEmailData) => {
-  try { const b=await CleaningBookingModel.findById(id); if(!b) return {success:false,message:"Booking not found",statusCode:404}; return await send(b,"Flyttstäd"); }
-  catch(err){ console.error(err); return {success:false,message:`Failed to send confirmation email: ${err instanceof Error?err.message:String(err)}`,statusCode:500}; }
+  try { const b=await CleaningBookingModel.findById(id); if(!b) return {success:false,message:"Booking not found",statusCode:404,status:null}; return await send(b,"Flyttstäd"); }
+  catch(err){ console.error(err); return {success:false,message:`Failed to send confirmation email: ${err instanceof Error?err.message:String(err)}`,statusCode:500,status:null}; }
 };
 export const sendConfirmationEmailBygg = async ({id}:ConfirmationEmailData) => {
-  try { const b=await ByggBookingModel.findById(id); if(!b) return {success:false,message:"Booking not found",statusCode:404}; return await send(b,"Byggstäd"); }
-  catch(err){ console.error(err); return {success:false,message:`Failed to send confirmation email: ${err instanceof Error?err.message:String(err)}`,statusCode:500}; }
+  try { const b=await ByggBookingModel.findById(id); if(!b) return {success:false,message:"Booking not found",statusCode:404,status:null}; return await send(b,"Byggstäd"); }
+  catch(err){ console.error(err); return {success:false,message:`Failed to send confirmation email: ${err instanceof Error?err.message:String(err)}`,statusCode:500,status:null}; }
 };
