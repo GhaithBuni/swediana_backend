@@ -1,4 +1,4 @@
-// Contract PDF generated with pure Node.js — no Chrome/Puppeteer required.
+// Contract PDF (Swediana Scrive flyttstadning terms, adapted) - pure Node.js — no Chrome/Puppeteer required.
 // Render does not provide a Puppeteer Chrome binary, so this builds a small,
 // valid PDF 1.4 document by hand using the built-in Helvetica fonts and
 // WinAnsiEncoding (which covers Swedish å/ä/ö and common punctuation).
@@ -104,13 +104,29 @@ function wrap(text: string, size: number, maxWidth: number, bold = false): strin
 }
 
 function buildLines(b: any): PdfLine[] {
-  const total = b.priceDetails?.totals?.grandTotal ?? b.price ?? b.totalPrice;
+  // Structure and terms follow Swediana's own Scrive "flyttstädning"
+  // contract, adapted to current policy: allt ingår (no paid tillval),
+  // 14 dagars besiktningsgaranti, and the booking's current price fields.
+  const totals = b.priceDetails?.totals ?? {};
+  const total = totals.grandTotal ?? b.price ?? b.totalPrice;
+  const msg = String(b.message || "");
+  const withRut = /Pris med RUT/i.test(msg);
+  const timeMatch = msg.match(/Önskad tid:\s*([^|]+)/i);
+  const timeText = b.time || (timeMatch ? timeMatch[1].trim() : "");
+  const postcode = b.address?.postcode || (msg.match(/Postnummer\/ort:\s*([^|]+)/i)?.[1]?.trim() ?? "");
+  const sek = (n: any) =>
+    `${Number(n || 0).toLocaleString("sv-SE", { maximumFractionDigits: 0 })} kr`;
   let dateText = "";
   if (b.date) {
     const d = new Date(b.date);
     dateText = Number.isNaN(d.getTime())
       ? String(b.date)
-      : d.toLocaleDateString("sv-SE");
+      : d.toLocaleDateString("sv-SE", {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        });
   }
 
   const lines: PdfLine[] = [];
@@ -119,13 +135,30 @@ function buildLines(b: any): PdfLine[] {
     opts: Omit<PdfLine, "text"> & { maxWidth?: number }
   ) => {
     const { maxWidth = CONTENT_WIDTH - (opts.x - MARGIN_X), ...lineOpts } = opts;
-    const wrapped = wrap(text, opts.size, maxWidth, opts.bold);
-    wrapped.forEach((part, i) =>
+    wrap(text, opts.size, maxWidth, opts.bold).forEach((part, i) =>
       lines.push({ ...lineOpts, text: part, spaceBefore: i === 0 ? opts.spaceBefore : 0 })
     );
   };
+  const heading = (t: string) =>
+    addWrapped(t, { x: MARGIN_X, size: 14, bold: true, color: NAVY, spaceBefore: 18 });
+  const subheading = (t: string) =>
+    addWrapped(t, { x: MARGIN_X, size: 12, bold: true, color: TEAL, spaceBefore: 12 });
+  const para = (t: string) =>
+    addWrapped(t, { x: MARGIN_X, size: 10.5, color: NAVY, spaceBefore: 6 });
+  const bullet = (t: string) => {
+    wrap(t, 10.5, CONTENT_WIDTH - 16).forEach((part, i) =>
+      lines.push({
+        text: i === 0 ? `•  ${part}` : part,
+        x: i === 0 ? MARGIN_X : MARGIN_X + 16,
+        size: 10.5,
+        color: NAVY,
+        spaceBefore: i === 0 ? 4 : 0,
+      })
+    );
+  };
+  const bullets = (items: string[]) => items.forEach(bullet);
 
-  addWrapped("Avtal – Flyttstädning", {
+  addWrapped("Avtalsvillkor för Flyttstädning", {
     x: MARGIN_X,
     size: 20,
     bold: true,
@@ -141,72 +174,168 @@ function buildLines(b: any): PdfLine[] {
     ["Kund", value(b.name)],
     ["Personnummer", value(b.personalNumber)],
     ["E-post / Telefon", `${value(b.email)} / ${value(b.phone)}`],
-    ["Adress", value(b.addressStreet)],
-    ["Datum", `${dateText} ${b.time || ""}`.trim() || "—"],
+    ["Adress", [b.addressStreet, postcode].filter(Boolean).join(", ") || "—"],
+    ["Datum", dateText || "—"],
+    ["Tid", timeText || "—"],
+    ["Objektsstorlek", b.size ? `${b.size} m²` : "—"],
   ];
-  if (total) rows.push(["Pris efter RUT-avdrag", `${value(total)} kr`]);
-
-  const labelX = MARGIN_X;
   const valueX = MARGIN_X + 165;
   rows.forEach(([label, val], rowIndex) => {
-    const wrappedValue = wrap(val, 11, PAGE_WIDTH - MARGIN_X - valueX);
-    wrappedValue.forEach((part, i) => {
-      // Label and first value line share a baseline via a negative-space trick:
-      // emit the label, then the value with spaceBefore cancelling the advance.
+    wrap(val, 11, PAGE_WIDTH - MARGIN_X - valueX).forEach((part, i) => {
       if (i === 0) {
         lines.push({
           text: label,
-          x: labelX,
+          x: MARGIN_X,
           size: 11,
           bold: true,
           color: NAVY,
           spaceBefore: rowIndex === 0 ? 18 : 7,
         });
-        lines.push({
-          text: part,
-          x: valueX,
-          size: 11,
-          color: NAVY,
-          spaceBefore: -(11 * 1.35),
-        });
+        lines.push({ text: part, x: valueX, size: 11, color: NAVY, spaceBefore: -(11 * 1.35) });
       } else {
         lines.push({ text: part, x: valueX, size: 11, color: NAVY });
       }
     });
   });
 
-  addWrapped("Villkor", {
-    x: MARGIN_X,
-    size: 14,
-    bold: true,
-    color: NAVY,
-    spaceBefore: 20,
-  });
-
-  const terms = [
-    "Allt ingår: fönsterputs, persienner, extra badrum/toalett, inglasad dusch, balkong, förråd och garage samt städmaterial. Extra avgift endast vid kraftig nedsmutsning, alltid godkänd av kunden i förväg.",
-    "Besiktningsgaranti 14 dagar från städdagen; eventuella synpunkter åtgärdas kostnadsfritt.",
-    "Avbokning senast 24 timmar före bokad tid utan kostnad.",
-    "Priset är beräknat efter RUT-avdrag. Saknas RUT-utrymme betalas priset före avdrag. Faktura skickas via e-post efter utförd städning, betalning inom 10 dagar.",
-  ];
-  for (const term of terms) {
-    const wrapped = wrap(term, 11, CONTENT_WIDTH - 16);
-    wrapped.forEach((part, i) =>
-      lines.push({
-        text: i === 0 ? `•  ${part}` : part,
-        x: i === 0 ? MARGIN_X : MARGIN_X + 16,
-        size: 11,
-        color: NAVY,
-        spaceBefore: i === 0 ? 6 : 0,
-      })
-    );
+  heading("Prisdetaljer");
+  if (total) {
+    if (withRut) {
+      bullet(`Flyttstädning före RUT-avdrag: ${sek(Number(total) * 2)}`);
+      bullet(`RUT-avdrag (50 %): -${sek(total)}`);
+    }
+    bullet(`Grundpris: ${sek(totals.base ?? total)}`);
+    bullet("Tillval (allt ingår): 0 kr");
+    if (totals.discount) bullet(`Rabatt: -${sek(totals.discount)}`);
+    bullet(`Att betala${withRut ? " efter RUT-avdrag" : ""}: ${sek(total)}`);
+  } else {
+    para("Pris enligt bokningsbekräftelsen.");
   }
+  para(
+    "Allt ingår – inga betalda tillval. Persienner, extra badrum/toalett, inglasad duschhörna, insidan av vitvaror samt balkong, förråd och garage ingår i priset. Extra avgift endast om bostaden är mycket smutsig och kräver mer än vanlig flyttstädning, alltid godkänd av kunden i förväg."
+  );
+
+  heading("Ingår i Flyttstädning");
+  subheading("Alla rum");
+  bullets([
+    "Alla fria ytor ska dammsugas och torkas rent.",
+    "Damning av väggar och tak.",
+    "Golv och golvlister.",
+    "Dörrar och trösklar.",
+    "Fönsterkarmar.",
+    "Fönsterputsning, inklusive persienner.",
+    "Utrymmen mellan elementen.",
+    "Garderober rengörs på utsidan och insidan.",
+    "Strömbrytare, fasta lampor och andra fasta prylar.",
+    "Balkong, förråd och garage rengörs.",
+    "Städmaterial ingår.",
+  ]);
+
+  subheading("Köket");
+  bullets([
+    "Spisen rengörs ut- och invändigt.",
+    "Köksfläkt rengörs in- och utvändigt.",
+    "Golv- och väggytor bakom spisen rengörs.",
+    "Skåp över kyl och frys rengörs ut- och invändigt.",
+    "Utrymmen under kyl och frys rengörs.",
+    "Kyl, sval och frys rengörs in- och utvändigt.",
+    "Målade väggar avfläckas.",
+    "Kaklade ytor rengörs.",
+    "Utrymmen mellan vägg och element rengörs.",
+    "Snickerier våttorkas.",
+    "Bänkskivor.",
+    "Skärbrädor på över- och undersida.",
+    "Skafferi våttorkas på ut- och insida.",
+    "Alla köksskåp våttorkas på ut- och insida.",
+    "Ytan ovanpå väggskåpen i köket våttorkas.",
+    "Lampskärmar och kåpor till armaturer rengörs.",
+    "Diskhoar och avloppsventiler i diskho rengörs.",
+    "Insidan av vitvaror rengörs.",
+  ]);
+
+  subheading("Badrum/Toalett");
+  bullets([
+    "Kakel, fogar och klinkers putsas.",
+    "Badrumsskåp rengörs in- och utvändigt.",
+    "Alla speglar putsas.",
+    "Toalettstol och lock rengörs på in- och utsida.",
+    "Handfat rengörs på in- och utsida.",
+    "Badkar/duschväggar rengörs och avkalkas, inklusive glas i duschhörna.",
+    "Golvet under badkar.",
+    "Kaklade ytor rengörs.",
+    "Målade väggar våttorkas eller dammtorkas.",
+    "Tvättmaskin, torktumlare och torkskåp rengörs in- och utvändigt.",
+    "Rensning av golvbrunn.",
+    "Luftventiler och galler rengörs.",
+    "Extra badrum och extra toalett ingår.",
+  ]);
+
+  heading("Förberedelser inför städningen");
+  bullets([
+    "Bostaden bör vara fri från möbler så att vi får tillgång till alla ytor.",
+    "Frosta och stäng av frys/kyl.",
+    "Om du önskar städning bakom frys/kyl, vänligen dra dem från väggen.",
+    "Rensa ugnsplåtarna och vattenlåsen under handfat och diskho.",
+  ]);
+
+  heading("Av- och ombokning");
+  para(
+    "Du kan av- eller omboka din tid utan att bli debiterad senast 24 timmar innan städningen."
+  );
+
+  heading("Nycklar");
+  para(
+    "Om ni inte har möjlighet att vara hemma vid städningen, ring oss några dagar innan den bokade tiden så kommer vi förbi och hämtar en nyckel. Efter städning lämnar vi nycklarna i din brevlåda. Önskar du att vi lämnar nycklarna till din hyresvärd, kan du kontakta oss så löser vi det mot en kostnad på 200 kr efter RUT-avdrag."
+  );
+
+  heading("Ingår ej i flyttstädning och kan ej beställas");
+  bullets([
+    "Rengöring av ugnsplåtar.",
+    "Fläckar på väggarna.",
+    "Fläckar på badrumsgolv på grund av ej avkalkning under längre tid och som behöver speciell sanering.",
+  ]);
+
+  heading("Rätt att avbryta arbetet");
+  para(
+    "Vi förbehåller oss rätten att avbryta arbetet om kunden inte har flyttat helt eller delvis. I sådana fall debiteras kunden för hela beloppet för flyttstädningen."
+  );
+  para(
+    "Om bostaden är misskött och kräver mer än vanlig flyttstädning, kontaktar vi kunden direkt innan vi påbörjar arbetet för att ge ett förslag på extra tid och kostnad. Kunden behöver vara tillgänglig på telefon under dagen."
+  );
+
+  heading("Betalning");
+  para(
+    "Efter avslutad städning är det dags för betalning. Våra priser är beräknade med RUT-avdraget och moms. Ni kommer att erhålla en faktura via e-post, och vi ansöker om RUT-avdraget hos Skatteverket. Ni har 10 dagar på er att betala fakturan. Saknas RUT-utrymme eller uppfylls inte Skatteverkets villkor betalas priset före avdrag."
+  );
+
+  heading("Kvalitetsgaranti");
+  para(
+    "Vi är stolta över vårt arbete och erbjuder kvalitetsgaranti på vår flyttstädning. Vi lämnar en checklista på diskbänken med information om vår garanti till kommande hyresgäst. Om det skulle uppstå några klagomål angående städningen, kan de kontakta oss direkt."
+  );
+
+  subheading("Villkor för städgaranti");
+  bullets([
+    "Du har upp till 14 dagars besiktningsgaranti från dagen vi städar.",
+    "Lägenheten ska inte användas efter städning.",
+    "Från dagen kommande hyresgäst flyttar in, har de 3 dagar på sig att komma med klagomål, inom garantitiden.",
+    "Bor du utanför Uppsala är det ditt ansvar att kontrollera vår städning innan vi lämnar bostaden. Om ni har anmärkningar på städningen efteråt tillkommer en bilavgift på 500 kr för återstädning.",
+  ]);
+  para(
+    "Det är ditt ansvar som kund att informera hyresvärden om vår garanti på städning och att vi återstädar om det behövs."
+  );
+  para("Det är ditt ansvar att kontakta oss i god tid ifall hyresvärden inte godkänner städningen.");
+  para(
+    "Om du har bokat flyttstädning några dagar innan ditt kontrakt upphör och din hyresvärd inte hinner besikta städningen, är det ditt ansvar att se till att hyresvärden godkänner att den kommande hyresgästen kontaktar oss för omstädning (de flesta hyresvärdar godkänner det, men inte alla). Om hyresvärden inte godkänner detta, är det ditt ansvar att besikta vår städning och framföra eventuella klagomål innan ditt hyreskontrakt upphör."
+  );
+  para(
+    "Om vi inte får klagomål från din hyresvärd eller från dig, och hyresvärden väljer att anlita en städfirma de har avtal med och debiterar dig för kostnaden, står vi inte för den kostnaden. Med andra ord, vi behöver bli kontaktade för att åtgärda anmärkningar."
+  );
 
   addWrapped(
-    "Genom att signera med BankID godkänner kunden bokningen och villkoren ovan.",
-    { x: MARGIN_X, size: 11, color: NAVY, spaceBefore: 16 }
+    "Genom att signera med BankID godkänner kunden bokningen och avtalsvillkoren ovan.",
+    { x: MARGIN_X, size: 11, bold: true, color: NAVY, spaceBefore: 18 }
   );
-  addWrapped("Swediana AB · ISO 9001 · ISO 14001 · F-skatt · Ansvarsförsäkring", {
+  addWrapped("Swediana AB · ISO 9001 · ISO 14001 · F-skatt · Ansvarsförsäkring · ID06", {
     x: MARGIN_X,
     size: 10,
     color: GRAY,
@@ -215,6 +344,7 @@ function buildLines(b: any): PdfLine[] {
 
   return lines;
 }
+
 
 /** Split lines into pages and render each page's content stream. */
 function renderPages(lines: PdfLine[]): string[] {
