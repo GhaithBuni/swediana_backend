@@ -4,6 +4,14 @@ import CleaningBookingModel from "../models/cleaningBooking";
 import { startScriveSigning, getScriveDocument, scriveConfigured } from "../services/scriveService";
 import { generateContractPDF } from "../utils/generateContractPDF";
 const r = Router();
+// Customer signed = a non-author party has sign_time. The document may stay
+// open until Swediana (author) also signs, but the booking is confirmed as
+// soon as the customer has signed with BankID.
+function customerSignedAt(doc: any): Date | null {
+  const party = (doc?.parties || []).find((x: any) => !x.is_author && x.sign_time);
+  return party ? new Date(party.sign_time) : null;
+}
+
 export async function attachSigning(booking: any) {
   if (!scriveConfigured()) { booking.signingStatus = "pending_config"; await booking.save?.(); return null; }
   try {
@@ -18,7 +26,7 @@ r.post("/start/:bookingId", async (req, res) => {
   const b: any = await CleaningBookingModel.findById(req.params.bookingId);
   if (!b) return res.status(404).json({ message: "Bokningen hittades inte" });
   const s = await attachSigning(b);
-  res.json({ signingStatus: b.signingStatus, signingUrl: s?.signingUrl ?? b.signingUrl ?? null });
+  res.json({ signingStatus: b.signingStatus, signingUrl: s?.signingUrl ?? b.signingUrl ?? null, status: b.status });
 });
 // POST /scrive/callback  (Scrive: document_id, document_json, document_signed_and_sealed)
 r.post("/callback", async (req, res) => {
@@ -27,8 +35,14 @@ r.post("/callback", async (req, res) => {
     const id = String(req.body.document_id || doc?.id || "");
     const b: any = await CleaningBookingModel.findOne({ scriveDocumentId: id });
     if (b && doc?.status) {
-      b.signingStatus = doc.status === "closed" ? "signed" : doc.status;
-      if (doc.status === "closed") { b.status = "confirmed"; b.signedAt = new Date(); }
+      const signedAt = customerSignedAt(doc);
+      if (doc.status === "closed" || signedAt) {
+        b.signingStatus = "signed";
+        if (b.status !== "cancelled") b.status = "confirmed";
+        b.signedAt = signedAt || new Date();
+      } else {
+        b.signingStatus = doc.status;
+      }
       await b.save();
     }
   } catch (e) { console.error("Scrive callback", e); }
@@ -40,7 +54,8 @@ r.get("/status/:bookingId", async (req, res) => {
   if (!b) return res.status(404).json({ message: "Bokningen hittades inte" });
   if (b.scriveDocumentId && b.signingStatus === "pending" && scriveConfigured()) {
     try { const doc = await getScriveDocument(b.scriveDocumentId);
-      if (doc.status === "closed") { b.signingStatus = "signed"; b.status = "confirmed"; b.signedAt = new Date(); await b.save(); }
+      const signedAt = customerSignedAt(doc);
+      if (doc.status === "closed" || signedAt) { b.signingStatus = "signed"; if (b.status !== "cancelled") b.status = "confirmed"; b.signedAt = signedAt || new Date(); await b.save(); }
       else if (doc.status) { b.signingStatus = doc.status; await b.save(); }
     } catch {}
   }

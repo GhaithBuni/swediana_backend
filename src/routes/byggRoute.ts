@@ -119,7 +119,7 @@ router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const data = await deleteBooking({ id });
-    return res.status(data.statusCode || 500).send({ message: data.message });
+    return res.status(data.statusCode || 500).send({ message: data.message, status: (data as any).status ?? null });
   } catch (err: any) {
     console.error("Delete booking error:", err);
     return res.status(500).send({ message: "Internal server error" });
