@@ -25,8 +25,20 @@ export async function startScriveSigning(booking: BookingLike, pdf: Buffer) {
   form.append("file", new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), `Avtal-flyttstadning-${booking.bookingNumber ?? ""}.pdf`);
   const doc = await scrive("/api/v2/documents/new", { method: "POST", body: form });
   const [first, ...rest] = (booking.name || "").trim().split(/\s+/);
-  const parties = [doc.parties?.[0] ?? {}, {
+  // Author (Swediana) must NOT sign: /documents/new returns the author as a
+  // signing_party by default, and passing it back unchanged left started
+  // documents open ("Levererat") waiting for Swediana after the customer had
+  // signed. Per Scrive Document API, a non-signing party is
+  // signatory_role "viewer" with is_signatory false (is_author is read-only).
+  // Only the customer signs, so the document closes/seals on their signature.
+  const author = {
+    ...(doc.parties?.[0] ?? {}),
+    signatory_role: "viewer",
+    is_signatory: false,
+  };
+  const parties = [author, {
     signatory_role: "signing_party",
+    is_signatory: true,
     delivery_method: "api", // Link delivery -> api_delivery_url after start
     authentication_method_to_sign: "se_bankid",
     authentication_method_to_view: "standard",
@@ -48,7 +60,7 @@ export async function startScriveSigning(booking: BookingLike, pdf: Buffer) {
       api_callback_url: process.env.SCRIVE_CALLBACK_URL || null, parties }) }),
   });
   const started = await scrive(`/api/v2/documents/${doc.id}/start`, { method: "POST" });
-  const party = (started.parties || updated.parties || []).find((p: any) => !p.is_author);
+  const party = (started.parties || updated.parties || []).find((p: any) => !p.is_author && p.signatory_role === "signing_party");
   const rel = party?.api_delivery_url;
   return { documentId: String(doc.id), signingUrl: rel ? (rel.startsWith("http") ? rel : `${base()}${rel}`) : null, status: started.status };
 }
